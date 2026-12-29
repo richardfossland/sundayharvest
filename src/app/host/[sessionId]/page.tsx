@@ -3,8 +3,9 @@
 import { useEffect, useState, useRef, use } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { useLivePlayers } from '@/lib/client/useLivePlayers'
 import { getHostId, ensureHostId } from '@/lib/identity'
-import { Session, Player, GameEvent } from '@/types/game'
+import { Session, GameEvent } from '@/types/game'
 import { TEAM_SIZES, BETRAYER_COUNT, MIN_PLAYERS, MAX_PLAYERS, ROLES } from '@/lib/config'
 import { buildRoleList, dealAssignments, DeckToggles } from '@/lib/deal'
 import { WorkTrack, RejectDots } from '@/components/game/WorkTrack'
@@ -14,7 +15,7 @@ import { StorskjermButton } from '@/lib/client/storskjerm/StorskjermButton'
 export default function HostPanel({ params }: { params: Promise<{ sessionId: string }> }) {
   const { sessionId } = use(params)
   const [session, setSession] = useState<Session | null>(null)
-  const [players, setPlayers] = useState<Player[]>([])
+  const players = useLivePlayers(sessionId, 'hh-players')
   const [events, setEvents] = useState<GameEvent[]>([])
   const [toggles, setToggles] = useState<DeckToggles>({
     useShepherd: true, useSerpent: true, useSaulus: false, useBarnabas: false,
@@ -27,26 +28,17 @@ export default function HostPanel({ params }: { params: Promise<{ sessionId: str
   useEffect(() => {
     hostId.current = getHostId(sessionId) ?? ensureHostId()
     supabase.from('sessions').select('*').eq('id', sessionId).single().then(({ data }) => data && setSession(data as Session))
-    refreshPlayers()
     supabase.from('events').select('*').eq('session_id', sessionId).order('created_at', { ascending: false }).limit(8)
       .then(({ data }) => data && setEvents(data as GameEvent[]))
 
     const s = supabase.channel(`hh-session-${sessionId}`)
       .on('postgres_changes', { event: '*', schema: 'harvest', table: 'sessions', filter: `id=eq.${sessionId}` },
         (p) => setSession(p.new as Session)).subscribe()
-    const pl = supabase.channel(`hh-players-${sessionId}`)
-      .on('postgres_changes', { event: '*', schema: 'harvest', table: 'players', filter: `session_id=eq.${sessionId}` },
-        refreshPlayers).subscribe()
     const ev = supabase.channel(`hh-events-${sessionId}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'harvest', table: 'events', filter: `session_id=eq.${sessionId}` },
         (p) => setEvents((cur) => [p.new as GameEvent, ...cur].slice(0, 8))).subscribe()
-    return () => { supabase.removeChannel(s); supabase.removeChannel(pl); supabase.removeChannel(ev) }
+    return () => { supabase.removeChannel(s); supabase.removeChannel(ev) }
   }, [sessionId]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  function refreshPlayers() {
-    supabase.from('players').select('*').eq('session_id', sessionId).order('seat')
-      .then(({ data }) => data && setPlayers(data as Player[]))
-  }
 
   // Auto-resolve once everyone has acted (host is the trusted resolver).
   useEffect(() => {

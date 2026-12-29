@@ -2,7 +2,8 @@
 
 import { useEffect, useState, use } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { Session, Player, GameEvent } from '@/types/game'
+import { useLivePlayers } from '@/lib/client/useLivePlayers'
+import { Session, GameEvent } from '@/types/game'
 import { TWO_WEED_WORKS } from '@/lib/config'
 import { WorkTrack, RejectDots } from '@/components/game/WorkTrack'
 import { workResults } from '@/components/game/PhaseBar'
@@ -15,7 +16,7 @@ type WorkReveal = { fruit: boolean; weeds: number; fruits: number }
 export default function Projector({ params }: { params: Promise<{ sessionId: string }> }) {
   const { sessionId } = use(params)
   const [session, setSession] = useState<Session | null>(null)
-  const [players, setPlayers] = useState<Player[]>([])
+  const players = useLivePlayers(sessionId, 'pj-players')
   const [damascus, setDamascus] = useState<string | null>(null)
   const [voteReveal, setVoteReveal] = useState<VoteReveal | null>(null)
   const [workReveal, setWorkReveal] = useState<WorkReveal | null>(null)
@@ -24,14 +25,9 @@ export default function Projector({ params }: { params: Promise<{ sessionId: str
 
   useEffect(() => {
     supabase.from('sessions').select('*').eq('id', sessionId).single().then(({ data }) => data && setSession(data as Session))
-    supabase.from('players').select('*').eq('session_id', sessionId).order('seat').then(({ data }) => data && setPlayers(data as Player[]))
     const s = supabase.channel(`pj-session-${sessionId}`)
       .on('postgres_changes', { event: '*', schema: 'harvest', table: 'sessions', filter: `id=eq.${sessionId}` },
         (p) => setSession(p.new as Session)).subscribe()
-    const pl = supabase.channel(`pj-players-${sessionId}`)
-      .on('postgres_changes', { event: '*', schema: 'harvest', table: 'players', filter: `session_id=eq.${sessionId}` },
-        () => supabase.from('players').select('*').eq('session_id', sessionId).order('seat')
-          .then(({ data }) => data && setPlayers(data as Player[]))).subscribe()
     const ev = supabase.channel(`pj-events-${sessionId}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'harvest', table: 'events', filter: `session_id=eq.${sessionId}` },
         (p) => {
@@ -40,7 +36,7 @@ export default function Projector({ params }: { params: Promise<{ sessionId: str
           else if (e.type === 'vote_result') { setVoteReveal(e.payload as unknown as VoteReveal); setTimeout(() => setVoteReveal(null), 5000) }
           else if (e.type === 'work_result') { setWorkReveal(e.payload as unknown as WorkReveal); setTimeout(() => setWorkReveal(null), 5000) }
         }).subscribe()
-    return () => { supabase.removeChannel(s); supabase.removeChannel(pl); supabase.removeChannel(ev) }
+    return () => { supabase.removeChannel(s); supabase.removeChannel(ev) }
   }, [sessionId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? '—'

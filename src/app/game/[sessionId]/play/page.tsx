@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, use } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { useLivePlayers } from '@/lib/client/useLivePlayers'
 import { getIdentity, clearIdentity } from '@/lib/identity'
 import { Session, Player, MyRole, GameEvent } from '@/types/game'
 import { PhaseBar } from '@/components/game/PhaseBar'
@@ -17,7 +18,7 @@ export default function PlayPage({ params }: { params: Promise<{ sessionId: stri
   const router = useRouter()
   const [me] = useState(() => getIdentity())
   const [session, setSession] = useState<Session | null>(null)
-  const [players, setPlayers] = useState<Player[]>([])
+  const players = useLivePlayers(sessionId, 'h-players', !!me.playerId && me.sessionId === sessionId)
   const [role, setRole] = useState<MyRole | null>(null)
   const [conversion, setConversion] = useState<{ name: string } | null>(null)
   const [voteReveal, setVoteReveal] = useState<VoteReveal | null>(null)
@@ -40,9 +41,6 @@ export default function PlayPage({ params }: { params: Promise<{ sessionId: stri
     supabase.from('sessions').select('*').eq('id', sessionId).single().then(({ data }) => {
       if (data) setSession(data as Session)
     })
-    supabase.from('players').select('*').eq('session_id', sessionId).order('seat').then(({ data }) => {
-      if (data) setPlayers(data as Player[])
-    })
     fetchRole()
     // Mark online.
     supabase.rpc('set_online', { p_player_id: me.playerId, p_secret: me.secret, p_online: true })
@@ -60,14 +58,6 @@ export default function PlayPage({ params }: { params: Promise<{ sessionId: stri
       .on('postgres_changes', { event: '*', schema: 'harvest', table: 'sessions', filter: `id=eq.${sessionId}` },
         (p) => setSession(p.new as Session))
       .subscribe()
-    const playersSub = supabase
-      .channel(`h-players-${sessionId}`)
-      .on('postgres_changes', { event: '*', schema: 'harvest', table: 'players', filter: `session_id=eq.${sessionId}` },
-        () => {
-          supabase.from('players').select('*').eq('session_id', sessionId).order('seat')
-            .then(({ data }) => data && setPlayers(data as Player[]))
-        })
-      .subscribe()
     const eventsSub = supabase
       .channel(`h-events-${sessionId}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'harvest', table: 'events', filter: `session_id=eq.${sessionId}` },
@@ -75,7 +65,6 @@ export default function PlayPage({ params }: { params: Promise<{ sessionId: stri
       .subscribe()
     return () => {
       supabase.removeChannel(sessionSub)
-      supabase.removeChannel(playersSub)
       supabase.removeChannel(eventsSub)
     }
   }, [sessionId]) // eslint-disable-line react-hooks/exhaustive-deps
