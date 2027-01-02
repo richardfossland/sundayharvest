@@ -8,6 +8,11 @@ initOpenNextCloudflareForDev();
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Innloggingen er fjernet; gamle bokmerker skal ikke treffe /host/[id] med
+  // «login» som id.
+  async redirects() {
+    return ["/host", "/host/login"].map((source) => ({ source, destination: "/", permanent: false }));
+  },
   // Pin the workspace root: a stray parent lockfile (the SundaySuite repos share
   // a parent dir) would otherwise be auto-selected and break output tracing.
   turbopack: {
