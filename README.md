@@ -29,9 +29,18 @@ Spillet lever i et eget **`harvest`**-schema i det **delte** SundaySuite-
 Supabase-prosjektet (samme som Chess/Market/Turnering/Quiz — gratis-takets
 2-prosjekt-grense).
 
-1. Kjør `supabase/migrations/0001_harvest_schema.sql` i SQL-editoren.
+1. Kjør migrasjonene i `supabase/migrations/` i nummerrekkefølge i SQL-editoren
+   (for hånd — ingenting kjøres automatisk).
 2. **Settings → API → Exposed schemas → legg til `harvest` → Save.**
    Uten dette router ikke PostgREST `harvest.*`-kall, og create/join feiler.
+
+### Sletting av gamle data
+
+`0004_retention_cleanup.sql` sletter hver økt **30 dager etter siste aktivitet**
+(opprettelse, ny spiller, stemme, gjerningskort eller hendelse) — også økter med
+innlogget vert. Alt som hører til økta slettes med den: spillere (navn), roller,
+stemmer, kort og hendelser. pg_cron-jobben `cleanup-harvest-old-sessions` kjører
+daglig kl. 04:25 UTC. Eieren legger inn migrasjonen for hånd i SQL-editoren.
 
 ### Test
 
