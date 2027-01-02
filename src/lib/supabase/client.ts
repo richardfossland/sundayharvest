@@ -11,11 +11,8 @@ import { createBrowserClient } from '@supabase/ssr'
  * tables reachable only through SECURITY DEFINER RPCs keyed on a per-player
  * secret (see supabase/migrations).
  *
- * This client is deliberately SESSION-LESS (`persistSession:false`): the host
- * SSO login (Sunday Account) lives on a SEPARATE issuer project and writes its
- * own `sb-*` cookie via `auth-browser.ts`. Keeping the DATA client from
- * persisting a session means it never writes a competing `sb-*` cookie that
- * would clobber the SSO login.
+ * The client is deliberately SESSION-LESS (`persistSession:false`): there is no
+ * sign-in, so it never stores a session or writes an auth cookie.
  */
 export function createClient() {
   return createBrowserClient(
