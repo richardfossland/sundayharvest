@@ -37,10 +37,15 @@ Supabase-prosjektet (samme som Chess/Market/Turnering/Quiz — gratis-takets
 ### Sletting av gamle data
 
 `0004_retention_cleanup.sql` sletter hver økt **30 dager etter siste aktivitet**
-(opprettelse, ny spiller, stemme, gjerningskort eller hendelse) — også økter med
+(opprettelse, endring på selve økta som fase eller leder, ny spiller, stemme,
+gjerningskort eller hendelse) — også økter med
 innlogget vert. Alt som hører til økta slettes med den: spillere (navn), roller,
 stemmer, kort og hendelser. pg_cron-jobben `cleanup-harvest-old-sessions` kjører
 daglig kl. 04:25 UTC. Eieren legger inn migrasjonen for hånd i SQL-editoren.
+
+Kjører du `0001` på nytt, må du kjøre `0004_retention_cleanup.sql` på nytt
+etterpå: `0001` gir `anon`/`authenticated` kjørerett på alle funksjoner i
+`harvest`, også slettefunksjonen.
 
 ### Test
 

@@ -18,6 +18,7 @@ do $$
 declare
   old_full uuid; old_owned uuid; old_empty uuid; fresh uuid;
   by_event uuid; by_player uuid; by_vote uuid; by_play uuid;
+  by_update uuid; stale_update uuid;
   pid uuid; removed int;
   old_age constant interval := interval '31 days';
 begin
@@ -57,12 +58,23 @@ begin
     values (by_play, 'Liv', 0, now() - old_age) returning id into pid;
   insert into work_plays(session_id, work, player_id, card) values (by_play, 1, pid, 'fruit');
 
+  -- Created long ago, no child rows, but the session row was updated just now.
+  by_update := pg_temp.mksession('RIII', interval '40 days');
+  update sessions set phase = 'role_reveal' where id = by_update;
+
+  -- Updated, but too long ago. Set on insert: the trigger overwrites it on update.
+  insert into sessions(code, host_id, created_at, last_activity_at)
+    values ('RJJJ', 'h', now() - interval '40 days', now() - old_age)
+    returning id into stale_update;
+
   removed := harvest.cleanup_old_sessions();
-  perform pg_temp.assert_true(removed = 3, 'R: returns number of sessions deleted');
+  perform pg_temp.assert_true(removed = 4, 'R: returns number of sessions deleted');
 
   perform pg_temp.assert_true(not exists(select 1 from sessions where id = old_full), 'R: old session deleted');
   perform pg_temp.assert_true(not exists(select 1 from sessions where id = old_owned), 'R: old owned session deleted');
   perform pg_temp.assert_true(not exists(select 1 from sessions where id = old_empty), 'R: old empty session deleted');
+  perform pg_temp.assert_true(not exists(select 1 from sessions where id = stale_update), 'R: old update deleted');
+  perform pg_temp.assert_true(exists(select 1 from sessions where id = by_update), 'R: recent update keeps session');
   perform pg_temp.assert_true(
     not exists(select 1 from players where session_id = old_full)
     and not exists(select 1 from player_roles where session_id = old_full)
