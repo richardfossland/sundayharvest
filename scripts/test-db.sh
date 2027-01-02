@@ -20,6 +20,8 @@ echo "→ hardening 0002 (1st apply)"; run supabase/migrations/0002_harden_publi
 echo "→ hardening 0002 (2nd apply — idempotency)"; run supabase/migrations/0002_harden_public_rls.sql
 echo "→ host owner 0003 (1st apply)"; run supabase/migrations/0003_host_owner.sql
 echo "→ host owner 0003 (2nd apply — idempotency)"; run supabase/migrations/0003_host_owner.sql
+echo "→ retention 0004 (1st apply)"; run supabase/migrations/0004_retention_cleanup.sql
+echo "→ retention 0004 (2nd apply — idempotency)"; run supabase/migrations/0004_retention_cleanup.sql
 echo "→ revoke owned-session RPCs 0005 (1st apply)"; run supabase/migrations/0005_revoke_owned_session_rpcs.sql
 echo "→ revoke owned-session RPCs 0005 (2nd apply — idempotency)"; run supabase/migrations/0005_revoke_owned_session_rpcs.sql
 echo "→ revoke assertions"; run supabase/tests/owned_rpc_revoke_test.sql
@@ -28,4 +30,9 @@ docker cp supabase/tests/game_logic_test.sql "$NAME:/tmp/game_logic_test.sql" >/
 OUT=$(docker exec "$NAME" psql -U postgres -v ON_ERROR_STOP=1 -q -f /tmp/game_logic_test.sql 2>&1)
 echo "$OUT" | grep -E "PASS|FAIL" || true
 echo "$OUT" | grep -q "ALL GAME-LOGIC TESTS PASSED" || { echo "TESTS FAILED"; echo "$OUT" | tail -20; exit 1; }
+echo "→ retention assertions"
+docker cp supabase/tests/retention_test.sql "$NAME:/tmp/retention_test.sql" >/dev/null
+OUT=$(docker exec "$NAME" psql -U postgres -v ON_ERROR_STOP=1 -q -f /tmp/retention_test.sql 2>&1) || true
+echo "$OUT" | grep -E "PASS|FAIL" || true
+echo "$OUT" | grep -q "ALL RETENTION TESTS PASSED" || { echo "TESTS FAILED"; echo "$OUT" | tail -20; exit 1; }
 echo "✓ all database checks passed"
